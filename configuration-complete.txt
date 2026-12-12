@@ -1,0 +1,423 @@
+============================================================
+ CONFIG PACKET TRACER - topologie finale (Firewall / R-FES / DMZ / Rabat)
+============================================================
+ Mapping des ports
+  FW-FES Gi0/1 (outside) -> ISP Gi0/0 | ISP Gi0/1 -> Server GOOGLE
+  FW-FES Gi0/0 (inside) -> R-FES Gi0/1
+  R-FES  Gi0/0 -> S-CORE Fa0/1 (port routé)
+  R-FES  Se0/0/0 -> R-RABAT Se0/0/0 | Se0/0/1 -> Router0 Se0/0/0 (DMZ)
+  Router0 Gi0/0 DNS | Gi0/1 WEB | Gi0/2 MAIL
+  S-CORE Fa0/2-4 serveurs NTP/Syslog/DHCP (VLAN 100)
+         Fa0/5-8 trunks vers SW-IAN / SW-ALTEN / SW-LOGISTIQUE / SW-SUEZ
+         Fa0/9 WIFI (VLAN 60)
+  Switchs d'accès : Fa0/1 = uplink, Fa0/2.. = PC
+  -> verifier avec "show cdp neighbors" sur S-CORE
+============================================================
+
+
+!------------------------- S-CORE (3560) -------------------------
+enable
+configure terminal
+hostname S-CORE
+no ip domain-lookup
+ip routing
+vlan 10
+ name ALTEN
+vlan 20
+ name LOGISTIQUE
+vlan 30
+ name SUEZ
+vlan 40
+ name IAN
+vlan 50
+ name VOIP
+vlan 60
+ name WIFI
+vlan 99
+ name MANAGEMENT
+vlan 100
+ name SERVEURS
+!
+interface vlan 10
+ ip address 192.168.10.1 255.255.255.0
+ ip helper-address 192.168.100.10
+ no shutdown
+interface vlan 20
+ ip address 192.168.20.1 255.255.255.0
+ ip helper-address 192.168.100.10
+ no shutdown
+interface vlan 30
+ ip address 192.168.30.1 255.255.255.0
+ ip helper-address 192.168.100.10
+ no shutdown
+interface vlan 40
+ ip address 192.168.40.1 255.255.255.0
+ ip helper-address 192.168.100.10
+ no shutdown
+interface vlan 50
+ ip address 192.168.50.1 255.255.255.0
+ ip helper-address 192.168.100.10
+ no shutdown
+interface vlan 60
+ ip address 192.168.60.1 255.255.255.0
+ ip helper-address 192.168.100.10
+ no shutdown
+interface vlan 99
+ ip address 192.168.99.1 255.255.255.0
+ no shutdown
+interface vlan 100
+ ip address 192.168.100.1 255.255.255.0
+ no shutdown
+!
+interface fastEthernet 0/1
+ description VERS R-FES
+ no switchport
+ ip address 10.0.2.2 255.255.255.252
+ no shutdown
+interface range fastEthernet 0/2 - 4
+ description SERVEURS
+ switchport mode access
+ switchport access vlan 100
+ spanning-tree portfast
+interface range fastEthernet 0/5 - 8
+ description TRUNK VERS SWITCHS ACCES
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,40,50,99
+interface fastEthernet 0/9
+ description WIFI WRT300N
+ switchport mode access
+ switchport access vlan 60
+ spanning-tree portfast
+!
+ip route 0.0.0.0 0.0.0.0 10.0.2.1
+ntp server 192.168.100.11
+logging host 192.168.100.12
+enable secret <mot_de_passe>
+line vty 0 4
+ password <mot_de_passe>
+ login
+end
+write memory
+
+!------------------------- SW-ALTEN (Switch0) ------------------
+enable
+configure terminal
+hostname SW-ALTEN
+no ip domain-lookup
+vlan 10
+ name ALTEN
+vlan 99
+ name MANAGEMENT
+interface vlan 99
+ ip address 192.168.99.11 255.255.255.0
+ no shutdown
+ip default-gateway 192.168.99.1
+interface fastEthernet 0/1
+ description UPLINK VERS S-CORE
+ switchport mode trunk
+ switchport trunk allowed vlan 10,99
+interface range fastEthernet 0/2 - 5
+ switchport mode access
+ switchport access vlan 10
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+end
+write memory
+
+!------------------------- SW-LOGISTIQUE (Switch1) ------------------
+enable
+configure terminal
+hostname SW-LOGISTIQUE
+no ip domain-lookup
+vlan 20
+ name LOGISTIQUE
+vlan 99
+ name MANAGEMENT
+interface vlan 99
+ ip address 192.168.99.12 255.255.255.0
+ no shutdown
+ip default-gateway 192.168.99.1
+interface fastEthernet 0/1
+ description UPLINK VERS S-CORE
+ switchport mode trunk
+ switchport trunk allowed vlan 20,99
+interface range fastEthernet 0/2 - 4
+ switchport mode access
+ switchport access vlan 20
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+end
+write memory
+
+!------------------------- SW-SUEZ (Switch2) ------------------
+enable
+configure terminal
+hostname SW-SUEZ
+no ip domain-lookup
+vlan 30
+ name SUEZ
+vlan 99
+ name MANAGEMENT
+interface vlan 99
+ ip address 192.168.99.13 255.255.255.0
+ no shutdown
+ip default-gateway 192.168.99.1
+interface fastEthernet 0/1
+ description UPLINK VERS S-CORE
+ switchport mode trunk
+ switchport trunk allowed vlan 30,99
+interface range fastEthernet 0/2 - 4
+ switchport mode access
+ switchport access vlan 30
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+end
+write memory
+
+!------------------------- SW-IAN (Switch3, IP Phone) ------------------
+enable
+configure terminal
+hostname SW-IAN
+no ip domain-lookup
+vlan 40
+ name IAN
+vlan 50
+ name VOIP
+vlan 99
+ name MANAGEMENT
+interface vlan 99
+ ip address 192.168.99.14 255.255.255.0
+ no shutdown
+ip default-gateway 192.168.99.1
+interface fastEthernet 0/1
+ description UPLINK VERS S-CORE
+ switchport mode trunk
+ switchport trunk allowed vlan 40,50,99
+interface range fastEthernet 0/2 - 4
+ switchport mode access
+ switchport access vlan 40
+ switchport voice vlan 50
+ switchport port-security
+ switchport port-security maximum 3
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+end
+write memory
+
+!------------------------- FW-FES (Firewall niveau 7) ------------
+enable
+configure terminal
+hostname FW-FES
+no ip domain-lookup
+interface gigabitEthernet 0/0
+ description INSIDE VERS R-FES
+ ip address 10.0.1.1 255.255.255.252
+ ip nat inside
+ no shutdown
+interface gigabitEthernet 0/1
+ description OUTSIDE VERS INTERNET
+ ip address 203.0.113.2 255.255.255.240
+ ip nat outside
+ ip access-group OUTSIDE-IN in
+ no shutdown
+!
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+ip route 192.168.0.0 255.255.0.0 10.0.1.2
+ip route 172.16.0.0 255.255.0.0 10.0.1.2
+ip route 10.20.0.0 255.255.255.0 10.0.1.2
+!
+! PAT : LAN + DMZ + Rabat
+access-list 1 permit 192.168.0.0 0.0.255.255
+access-list 1 permit 172.16.0.0 0.0.255.255
+access-list 1 permit 10.20.0.0 0.0.0.255
+ip nat inside source list 1 interface gigabitEthernet 0/1 overload
+! NAT statique des serveurs DMZ
+ip nat inside source static 172.16.2.10 203.0.113.10
+ip nat inside source static 172.16.1.10 203.0.113.11
+ip nat inside source static 172.16.3.10 203.0.113.12
+!
+! Filtrage entrant (adresses publiques : l'ACL est lue avant le NAT)
+ip access-list extended OUTSIDE-IN
+ permit tcp any host 203.0.113.10 eq 80
+ permit tcp any host 203.0.113.10 eq 443
+ permit udp any host 203.0.113.11 eq 53
+ permit tcp any host 203.0.113.11 eq 53
+ permit tcp any host 203.0.113.12 eq 25
+ permit tcp any host 203.0.113.12 eq 587
+ permit tcp any any established
+ permit icmp any any
+ deny ip any any log
+ntp server 192.168.100.11
+logging host 192.168.100.12
+enable secret <mot_de_passe>
+end
+write memory
+
+!------------------------- R-FES (routeur central) ---------------
+enable
+configure terminal
+hostname R-FES
+no ip domain-lookup
+interface gigabitEthernet 0/1
+ description VERS FIREWALL
+ ip address 10.0.1.2 255.255.255.252
+ no shutdown
+interface gigabitEthernet 0/0
+ description VERS S-CORE
+ ip address 10.0.2.1 255.255.255.252
+ no shutdown
+interface serial 0/0/0
+ description VERS R-RABAT
+ ip address 198.51.100.1 255.255.255.252
+ clock rate 64000
+ no shutdown
+interface serial 0/0/1
+ description VERS ROUTER0 (DMZ)
+ ip address 10.0.3.1 255.255.255.252
+ clock rate 64000
+ ip access-group DMZ-IN in
+ no shutdown
+!
+ip route 0.0.0.0 0.0.0.0 10.0.1.1
+ip route 192.168.0.0 255.255.0.0 10.0.2.2
+ip route 172.16.0.0 255.255.0.0 10.0.3.2
+ip route 10.20.0.0 255.255.255.0 198.51.100.2
+!
+! La DMZ ne doit pas initier de connexion vers le LAN
+ip access-list extended DMZ-IN
+ permit udp 172.16.0.0 0.0.255.255 192.168.100.0 0.0.0.255 eq 123
+ permit tcp 172.16.0.0 0.0.255.255 192.168.0.0 0.0.255.255 established
+ permit icmp 172.16.0.0 0.0.255.255 192.168.0.0 0.0.255.255 echo-reply
+ permit udp 172.16.0.0 0.0.255.255 eq 53 192.168.0.0 0.0.255.255
+ deny ip 172.16.0.0 0.0.255.255 192.168.0.0 0.0.255.255
+ deny ip 172.16.0.0 0.0.255.255 10.20.0.0 0.0.0.255
+ permit ip any any
+ntp server 192.168.100.11
+logging host 192.168.100.12
+enable secret <mot_de_passe>
+end
+write memory
+
+!------------------------- ROUTER0 (DMZ) -------------------------
+! DNS 172.16.1.10 (Gi0/0) | WEB 172.16.2.10 (Gi0/1) | MAIL 172.16.3.10 (Gi0/2)
+enable
+configure terminal
+hostname ROUTER0
+no ip domain-lookup
+interface gigabitEthernet 0/0
+ description DNS
+ ip address 172.16.1.1 255.255.255.0
+ no shutdown
+interface gigabitEthernet 0/1
+ description WEB
+ ip address 172.16.2.1 255.255.255.0
+ no shutdown
+interface gigabitEthernet 0/2
+ description MAIL
+ ip address 172.16.3.1 255.255.255.0
+ no shutdown
+interface serial 0/0/0
+ description VERS R-FES
+ ip address 10.0.3.2 255.255.255.252
+ no shutdown
+ip route 0.0.0.0 0.0.0.0 10.0.3.1
+end
+write memory
+
+!------------------------- R-RABAT -------------------------------
+! Pas de câble LAN dans la topo -> Loopback0 pour simuler le LAN 10.20.0.0/24
+enable
+configure terminal
+hostname R-RABAT
+no ip domain-lookup
+interface serial 0/0/0
+ description VERS R-FES
+ ip address 198.51.100.2 255.255.255.252
+ no shutdown
+interface loopback 0
+ description LAN RABAT
+ ip address 10.20.0.1 255.255.255.0
+ip route 0.0.0.0 0.0.0.0 198.51.100.1
+end
+write memory
+
+!------------------------- ISP (simulation d'Internet) -----------
+enable
+configure terminal
+hostname ISP
+no ip domain-lookup
+interface gigabitEthernet 0/0
+ description VERS FW-FES
+ ip address 203.0.113.1 255.255.255.240
+ no shutdown
+interface gigabitEthernet 0/1
+ description VERS SERVEUR GOOGLE
+ ip address 8.8.8.1 255.255.255.0
+ no shutdown
+end
+write memory
+! Server GOOGLE : 8.8.8.8 /24 gw 8.8.8.1 (HTTP On)
+
+!------------------------- VPN IPsec (OPTIONNEL) -----------------
+! Sur R-FES ET R-RABAT : activer la licence puis recharger
+license boot module c2900 technology-package securityk9
+! (accepter, write memory, reload)
+!
+! ===== R-FES =====
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha
+ authentication pre-share
+ group 2
+crypto isakmp key <cle_partagee> address 198.51.100.2
+crypto ipsec transform-set TS-RABAT esp-aes 256 esp-sha-hmac
+ip access-list extended VPN-RABAT
+ permit ip 192.168.0.0 0.0.255.255 10.20.0.0 0.0.0.255
+crypto map CMAP-RABAT 10 ipsec-isakmp
+ set peer 198.51.100.2
+ set transform-set TS-RABAT
+ match address VPN-RABAT
+interface serial 0/0/0
+ crypto map CMAP-RABAT
+!
+! ===== R-RABAT =====
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha
+ authentication pre-share
+ group 2
+crypto isakmp key <cle_partagee> address 198.51.100.1
+crypto ipsec transform-set TS-FES esp-aes 256 esp-sha-hmac
+ip access-list extended VPN-FES
+ permit ip 10.20.0.0 0.0.0.255 192.168.0.0 0.0.255.255
+crypto map CMAP-FES 10 ipsec-isakmp
+ set peer 198.51.100.1
+ set transform-set TS-FES
+ match address VPN-FES
+interface serial 0/0/0
+ crypto map CMAP-FES
+! Verification : show crypto isakmp sa | show crypto ipsec sa
+
+!------------------------- SERVEURS (GUI > Desktop > IP Config)
+! DHCP   192.168.100.10 /24 gw 192.168.100.1 (pools : voir rapport)
+! NTP    192.168.100.11 /24 gw 192.168.100.1
+! Syslog 192.168.100.12 /24 gw 192.168.100.1
+! DNS    172.16.1.10 /24 gw 172.16.1.1
+! WEB    172.16.2.10 /24 gw 172.16.2.1
+! MAIL   172.16.3.10 /24 gw 172.16.3.1
+! WRT300N: Internet port = DHCP (VLAN 60)
